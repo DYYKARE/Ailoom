@@ -360,6 +360,25 @@ describe('Header avatar', () => {
     expect(container.querySelector('.ailoom-avatar')?.textContent).toBe('A');
   });
 
+  it('tries a previously failed URL again after the configured URL changes', async () => {
+    const failed = 'https://cdn.example/temporarily-down.png';
+    for (const between of ['https://cdn.example/other.png', null]) {
+      drawHeader(failed);
+      await settle();
+      container.querySelector('.ailoom-avatar img')?.dispatchEvent(new Event('error'));
+      await settle();
+      expect(container.querySelector('.ailoom-avatar img')).toBeNull();
+
+      drawHeader(between);
+      await settle();
+      drawHeader(failed);
+      await settle();
+      expect(container.querySelector('.ailoom-avatar img')?.getAttribute('src')).toBe(failed);
+
+      render(null, container);
+    }
+  });
+
   it('keeps the avatar decorative and the name and actions available', async () => {
     const avatar = drawHeader('https://cdn.example/missing.png');
     avatar?.querySelector('img')?.dispatchEvent(new Event('error'));

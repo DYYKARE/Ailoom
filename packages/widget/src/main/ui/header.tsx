@@ -12,11 +12,18 @@ export interface HeaderProps {
 }
 
 export function Header({ config, onClose, onHandoff }: HeaderProps) {
-  // The URL whose image failed to load. Comparing against the current URL means a new
-  // avatar gets its own attempt, while the failed one is not retried on every render.
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const avatarUrl = config.avatarUrl;
-  const showImage = avatarUrl !== null && avatarUrl !== failedUrl;
+  // Whether the image for the current URL failed. Any change of the configured URL resets it,
+  // so a URL that failed before gets a new attempt (it may be reachable now), while
+  // re-rendering with the same failed URL keeps the initial instead of retrying.
+  const [imageFailed, setImageFailed] = useState(false);
+  const [shownUrl, setShownUrl] = useState(avatarUrl);
+  const urlChanged = shownUrl !== avatarUrl;
+  if (urlChanged) {
+    setShownUrl(avatarUrl);
+    setImageFailed(false);
+  }
+  const showImage = avatarUrl !== null && (urlChanged || !imageFailed);
   return (
     <header class="ailoom-header">
       <div class="ailoom-brand">
@@ -26,7 +33,7 @@ export function Header({ config, onClose, onHandoff }: HeaderProps) {
               src={avatarUrl}
               alt=""
               onError={() => {
-                setFailedUrl(avatarUrl);
+                setImageFailed(true);
               }}
             />
           ) : (
