@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { FormAlert } from '@/components/form-alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -79,6 +80,8 @@ export function IntegrationCard({
               : strings.integrations.testFailed(testResult.detail ?? '')}
           </p>
         ) : null}
+        {/* The request itself failed (timeout, API error), so there is no result to show. */}
+        <FormAlert message={test.isError ? errorMessage(test.error) : null} />
         <section aria-label={strings.integrations.deliveryHistory} className="space-y-2">
           <h3 className="text-sm font-medium">{strings.integrations.deliveryHistory}</h3>
           <p className="text-xs text-muted-foreground">{strings.integrations.deliveryHint}</p>

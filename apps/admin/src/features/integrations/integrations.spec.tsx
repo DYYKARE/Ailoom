@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { strings } from '@/strings';
-import { mockApi } from '@/test/fetch';
+import { apiError, mockApi } from '@/test/fetch';
 import { renderWithQuery } from '@/test/render';
 import type {
   IntegrationDeliveryDto,
@@ -284,5 +284,55 @@ describe('IntegrationsSettings', () => {
             `/api/v1/workspaces/${WS}/webhooks/${WEBHOOK.id}/deliveries/${DELIVERY.id}/replay`,
       ),
     ).toBe(true);
+  });
+
+  describe('connection test', () => {
+    const ACTIVE: IntegrationDto = { ...INTEGRATION, status: 'active', lastError: null };
+    const TEST = `POST /api/v1/workspaces/${WS}/integrations/${ACTIVE.id}/test`;
+    const routes = (test: Parameters<typeof mockApi>[0][string]) =>
+      mockApi({
+        [`GET /api/v1/workspaces/${WS}/integrations`]: [200, [ACTIVE]],
+        [`GET /api/v1/workspaces/${WS}/integrations/${ACTIVE.id}/deliveries`]: [200, []],
+        [`GET /api/v1/workspaces/${WS}/webhooks`]: [200, []],
+        [TEST]: test,
+      });
+    const runTest = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: strings.integrations.test }));
+    };
+
+    it('shows a rejected test request as an alert and clears it after a successful retry', async () => {
+      let attempt = 0;
+      const calls = routes(() => {
+        attempt += 1;
+        return attempt === 1
+          ? [503, apiError('internal_error')]
+          : [200, { ok: true, provider: 'hubspot', externalAccountId: 'portal-1' }];
+      });
+      renderWithQuery(<IntegrationsSettings workspaceId={WS} />);
+
+      await runTest();
+      expect(await screen.findByRole('alert')).toHaveTextContent(strings.app.genericError);
+      expect(screen.queryByText(strings.integrations.testOk)).not.toBeInTheDocument();
+
+      await runTest();
+      expect(await screen.findByText(strings.integrations.testOk)).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(calls.filter((call) => call.method === 'POST')).toHaveLength(2);
+    });
+
+    it('keeps showing the provider detail when the test returns ok: false', async () => {
+      routes([
+        200,
+        { ok: false, provider: 'hubspot', externalAccountId: null, detail: 'token expired' },
+      ]);
+      renderWithQuery(<IntegrationsSettings workspaceId={WS} />);
+
+      await runTest();
+      expect(
+        await screen.findByText(strings.integrations.testFailed('token expired')),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: strings.integrations.test })).toBeEnabled();
+    });
   });
 });
