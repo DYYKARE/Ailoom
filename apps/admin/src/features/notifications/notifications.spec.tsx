@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -31,6 +32,7 @@ vi.mock('./api', () => ({
   useSaveNotificationPreferences: mocks.useSaveNotificationPreferences,
 }));
 
+import { strings } from '@/strings';
 import { renderWithQuery } from '@/test/render';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
@@ -186,5 +188,56 @@ describe('PreferencesForm', () => {
     expect(saved.handoff_requested).toEqual({ email: true, inApp: true });
     expect(Object.keys(saved)).toHaveLength(NOTIFICATION_TYPES.length);
     expect(screen.getByRole('status')).toHaveTextContent('Preferences saved.');
+  });
+
+  it('keeps the changed choices after a failed save and clears the error on a successful retry', async () => {
+    const user = userEvent.setup();
+    const submitted: NotificationPreferencesDto[] = [];
+    let attempt = 0;
+    // A save mutation whose isError changes like React Query's: true after a rejected
+    // attempt, false again once a new attempt succeeds.
+    mocks.useSaveNotificationPreferences.mockImplementation(() => {
+      const [isError, setIsError] = useState(false);
+      return {
+        isPending: false,
+        isError,
+        mutate: (preferences: NotificationPreferencesDto, options: { onSuccess: () => void }) => {
+          submitted.push(preferences);
+          attempt += 1;
+          if (attempt === 1) {
+            setIsError(true);
+            return;
+          }
+          setIsError(false);
+          options.onSuccess();
+        },
+      };
+    });
+    renderWithQuery(<PreferencesForm workspaceId={WORKSPACE_ID} />);
+
+    const handoffEmail = screen.getByRole('checkbox', {
+      name: 'A conversation needs a person — Email',
+    });
+    const handoffInApp = screen.getByRole('checkbox', {
+      name: 'A conversation needs a person — In app',
+    });
+    await user.click(handoffEmail);
+    await user.click(handoffInApp);
+    await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(strings.notifications.saveError);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(handoffEmail).toBeChecked();
+    expect(handoffInApp).not.toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(strings.notifications.saved);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(submitted).toHaveLength(2);
+    for (const preferences of submitted) {
+      expect(preferences.handoff_requested).toEqual({ email: true, inApp: false });
+      expect(Object.keys(preferences)).toHaveLength(NOTIFICATION_TYPES.length);
+    }
   });
 });
