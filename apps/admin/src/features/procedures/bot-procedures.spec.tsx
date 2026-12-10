@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { WorkspaceRoleProvider } from '@/components/role-gate';
 import { strings } from '@/strings';
-import { mockApi } from '@/test/fetch';
+import { apiError, mockApi } from '@/test/fetch';
 import { renderWithQuery } from '@/test/render';
 import type { Role } from '@app/shared';
 
@@ -149,5 +149,107 @@ describe('BotProcedures', () => {
     expect(await screen.findByText(strings.procedures.simulationPassed)).toBeInTheDocument();
     expect(calls.some((call) => call.method === 'POST')).toBe(true);
     expect(screen.getByText(/invoice request completes/)).toBeInTheDocument();
+  });
+
+  describe('availability toggles', () => {
+    const PROCEDURES = `/api/v1/workspaces/${WS}/bots/${BOT}/procedures`;
+    const published = { ...dto, publishedVersion: 1, enabled: false };
+    const detailOf = (enabled: boolean) => ({
+      ...published,
+      enabled,
+      draft: { version: 1, config: strings.procedures.configSample },
+      versions: [],
+    });
+    const renderProcedures = () =>
+      renderWithQuery(
+        <WorkspaceRoleProvider role={ADMIN}>
+          <BotProcedures workspaceId={WS} botId={BOT} />
+        </WorkspaceRoleProvider>,
+      );
+
+    it('shows a failed workspace switch and keeps the confirmed state until a retry works', async () => {
+      let enabled = false;
+      let attempt = 0;
+      const calls = mockApi({
+        [`GET ${PROCEDURES}`]: [200, []],
+        [`GET ${PROCEDURES}/control`]: () => [200, { enabled, updatedAt: null }],
+        [`PATCH ${PROCEDURES}/control`]: () => {
+          attempt += 1;
+          if (attempt === 1) return [503, apiError('internal_error')];
+          enabled = true;
+          return [200, { enabled: true, updatedAt: '2026-12-10T10:00:00.000Z' }];
+        },
+      });
+      renderProcedures();
+
+      const toggle = await screen.findByRole('checkbox', {
+        name: strings.procedures.workspaceSwitch,
+      });
+      await userEvent.click(toggle);
+      expect(await screen.findByRole('alert')).toHaveTextContent(strings.app.genericError);
+      expect(toggle).not.toBeChecked();
+      expect(toggle).toBeEnabled();
+
+      await userEvent.click(toggle);
+      await waitFor(() => {
+        expect(toggle).toBeChecked();
+      });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(2);
+    });
+
+    it('shows a failed procedure toggle and keeps the confirmed state until a retry works', async () => {
+      let enabled = false;
+      let attempt = 0;
+      const calls = mockApi({
+        [`GET ${PROCEDURES}`]: () => [200, [{ ...published, enabled }]],
+        [`GET ${PROCEDURES}/control`]: [200, { enabled: true, updatedAt: null }],
+        [`GET ${PROCEDURES}/${PROCEDURE}`]: () => [200, detailOf(enabled)],
+        [`PATCH ${PROCEDURES}/${PROCEDURE}/enabled`]: () => {
+          attempt += 1;
+          if (attempt === 1) return [409, apiError('conflict')];
+          enabled = true;
+          return [200, { ...published, enabled: true }];
+        },
+      });
+      renderProcedures();
+
+      await userEvent.click(await screen.findByRole('button', { name: /resend_invoice/ }));
+      const toggle = await screen.findByRole('checkbox', { name: strings.procedures.enable });
+      await waitFor(() => {
+        expect(toggle).toBeEnabled();
+      });
+      await userEvent.click(toggle);
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(toggle).not.toBeChecked();
+
+      await userEvent.click(toggle);
+      await waitFor(() => {
+        expect(toggle).toBeChecked();
+      });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(2);
+    });
+
+    it('keeps both toggles read-only for agents', async () => {
+      mockApi({
+        [`GET ${PROCEDURES}`]: [200, [published]],
+        [`GET ${PROCEDURES}/control`]: [200, { enabled: true, updatedAt: null }],
+        [`GET ${PROCEDURES}/${PROCEDURE}`]: [200, detailOf(false)],
+      });
+      renderWithQuery(
+        <WorkspaceRoleProvider role={'agent' satisfies Role}>
+          <BotProcedures workspaceId={WS} botId={BOT} />
+        </WorkspaceRoleProvider>,
+      );
+
+      expect(
+        await screen.findByRole('checkbox', { name: strings.procedures.workspaceSwitch }),
+      ).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', { name: /resend_invoice/ }));
+      expect(
+        await screen.findByRole('checkbox', { name: strings.procedures.enable }),
+      ).toBeDisabled();
+    });
   });
 });

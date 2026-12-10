@@ -156,6 +156,7 @@ export function BotProcedures({ workspaceId, botId }: { workspaceId: string; bot
               </span>
             </span>
           </label>
+          <FormAlert message={setControl.error === null ? null : errorMessage(setControl.error)} />
         </section>
         {list.data.length === 0 ? (
           <p className="empty-state text-sm text-muted-foreground">{procedureStrings.empty}</p>
@@ -211,40 +212,49 @@ export function BotProcedures({ workspaceId, botId }: { workspaceId: string; bot
             }}
           />
           {detailData === undefined ? null : (
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  aria-label={procedureStrings.enable}
-                  className="size-4 accent-primary"
-                  type="checkbox"
-                  checked={detailData.enabled}
-                  disabled={
-                    !isAdmin ||
-                    setEnabled.isPending ||
-                    detailData.publishedVersion === null ||
-                    dirty
-                  }
-                  onChange={(event) => {
-                    setEnabled.mutate({
-                      procedureId: detailData.id,
-                      enabled: event.target.checked,
-                    });
-                  }}
-                />
-                {procedureStrings.enable}
-              </label>
-              <span className="text-xs text-muted-foreground">
-                {detailData.publishedVersion === null
-                  ? procedureStrings.draft
-                  : procedureStrings.version(detailData.publishedVersion)}
-                {detailData.draft === null
-                  ? ''
-                  : ' · ' +
-                    procedureStrings.version(detailData.draft.version) +
-                    ' ' +
-                    procedureStrings.draft}
-              </span>
-            </div>
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    aria-label={procedureStrings.enable}
+                    className="size-4 accent-primary"
+                    type="checkbox"
+                    checked={detailData.enabled}
+                    disabled={
+                      !isAdmin ||
+                      setEnabled.isPending ||
+                      detailData.publishedVersion === null ||
+                      dirty
+                    }
+                    onChange={(event) => {
+                      setEnabled.mutate({
+                        procedureId: detailData.id,
+                        enabled: event.target.checked,
+                      });
+                    }}
+                  />
+                  {procedureStrings.enable}
+                </label>
+                <span className="text-xs text-muted-foreground">
+                  {detailData.publishedVersion === null
+                    ? procedureStrings.draft
+                    : procedureStrings.version(detailData.publishedVersion)}
+                  {detailData.draft === null
+                    ? ''
+                    : ' · ' +
+                      procedureStrings.version(detailData.draft.version) +
+                      ' ' +
+                      procedureStrings.draft}
+                </span>
+              </div>
+              <FormAlert
+                message={
+                  setEnabled.error !== null && setEnabled.variables.procedureId === detailData.id
+                    ? errorMessage(setEnabled.error)
+                    : null
+                }
+              />
+            </>
           )}
         </section>
 
