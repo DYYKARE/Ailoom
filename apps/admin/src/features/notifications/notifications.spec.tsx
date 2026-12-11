@@ -337,6 +337,9 @@ describe('PreferencesForm', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent(strings.notifications.saved);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // The form still shows what was saved, not the defaults it started from.
+    expect(handoffEmail).toBeChecked();
+    expect(handoffInApp).not.toBeChecked();
     expect(submitted).toHaveLength(2);
     for (const preferences of submitted) {
       expect(preferences.handoff_requested).toEqual({ email: true, inApp: false });
