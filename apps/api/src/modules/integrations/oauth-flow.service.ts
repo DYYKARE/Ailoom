@@ -111,7 +111,8 @@ export class OAuthFlowService {
     if (input.provider !== 'intercom') {
       parameters.set('response_type', 'code');
       parameters.set('redirect_uri', callback);
-      if (scopes.length > 0) parameters.set('scope', scopes.join(' '));
+      if (scopes.length > 0)
+        parameters.set('scope', scopes.join(input.provider === 'zoho' ? ',' : ' '));
     }
     if (input.provider === 'zoho') {
       parameters.set('access_type', 'offline');
@@ -436,9 +437,9 @@ function normalizeScopes(provider: IntegrationProvider, supplied: string[]): str
       return ['offline_access'];
     case 'zoho':
       return [
-        'ZohoCRM.modules.contacts.READ',
+        'ZohoCRM.users.READ',
         'ZohoCRM.modules.contacts.CREATE',
-        'ZohoCRM.modules.contacts.UPDATE',
+        'ZohoCRM.modules.contacts.WRITE',
       ];
     case 'pipedrive':
       return ['contacts:read', 'contacts:full'];
@@ -474,7 +475,9 @@ function validateProviderBaseUrl(provider: IntegrationProvider, raw?: string): s
   ) {
     throw new AppError('validation_failed', { message: 'CRM tenant URL must be an HTTPS origin.' });
   }
-  return parsed.origin;
+  const origin = parsed.origin;
+  if (provider === 'zoho') zohoAccountsUrl(origin);
+  return origin;
 }
 
 function requireTenantOrigin(provider: IntegrationProvider, baseUrl: string | null): string {
@@ -484,20 +487,37 @@ function requireTenantOrigin(provider: IntegrationProvider, baseUrl: string | nu
 }
 
 function zohoAccountsUrl(raw: string | null): string {
-  if (raw === null) return 'https://accounts.zoho.com';
-  const host = new URL(raw).hostname;
-  const suffix = host.endsWith('.eu')
-    ? 'eu'
-    : host.endsWith('.in')
-      ? 'in'
-      : host.endsWith('.com.au')
-        ? 'com.au'
-        : host.endsWith('.jp')
-          ? 'jp'
-          : host.endsWith('.com.cn')
-            ? 'com.cn'
-            : 'com';
-  return `https://accounts.zoho.${suffix}`;
+  if (raw === null) {
+    throw new AppError('validation_failed', { message: 'Zoho API origin is required.' });
+  }
+  const host = new URL(raw).hostname.toLowerCase();
+  const regions = [
+    {
+      apiSuffixes: ['.zohoapis.com.cn'],
+      accountHost: 'accounts.zoho.com.cn',
+    },
+    {
+      apiSuffixes: ['.zohoapis.com.au', '.zohoapis.au'],
+      accountHost: 'accounts.zoho.com.au',
+    },
+    { apiSuffixes: ['.zohoapis.eu'], accountHost: 'accounts.zoho.eu' },
+    { apiSuffixes: ['.zohoapis.in'], accountHost: 'accounts.zoho.in' },
+    { apiSuffixes: ['.zohoapis.jp'], accountHost: 'accounts.zoho.jp' },
+    { apiSuffixes: ['.zohoapis.sa'], accountHost: 'accounts.zoho.sa' },
+    { apiSuffixes: ['.zohoapis.ca'], accountHost: 'accounts.zohocloud.ca' },
+    { apiSuffixes: ['.zohoapis.com'], accountHost: 'accounts.zoho.com' },
+  ];
+  for (const region of regions) {
+    if (
+      host === region.accountHost ||
+      region.apiSuffixes.some((suffix) => host === suffix.slice(1) || host.endsWith(suffix))
+    ) {
+      return `https://${region.accountHost}`;
+    }
+  }
+  throw new AppError('validation_failed', {
+    message: 'Zoho API origin must use a supported Zoho data-center domain.',
+  });
 }
 
 function intercomAuthUrl(baseUrl: string | null): string {
