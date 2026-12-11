@@ -43,7 +43,12 @@ export function resolveStackSettings(env: Environment): StackSettings {
 
   const baseUrl = read(env, 'AILOOM_E2E_BASE_URL') ?? DEFAULT_BASE_URL;
   const parsedBaseUrl = parseBaseUrl(baseUrl);
-  const httpPort = parsedBaseUrl.port || (parsedBaseUrl.protocol === 'https:' ? '443' : '80');
+  const httpPort =
+    parsedBaseUrl.port === ''
+      ? parsedBaseUrl.protocol === 'https:'
+        ? '443'
+        : '80'
+      : validPort('AILOOM_E2E_BASE_URL', parsedBaseUrl.port, baseUrl);
   const httpsPort = port(env, 'AILOOM_E2E_HTTPS_PORT', DEFAULT_HTTPS_PORT);
   const hostPort = port(env, 'AILOOM_E2E_HOST_PORT', DEFAULT_HOST_PORT);
   const mailpitPort = port(env, 'AILOOM_E2E_MAILPIT_PORT', DEFAULT_MAILPIT_PORT);
@@ -108,9 +113,15 @@ function read(env: Environment, name: string): string | undefined {
 
 function port(env: Environment, name: string, fallback: string): string {
   const value = read(env, name) ?? fallback;
+  return validPort(name, value, value);
+}
+
+/** `shown` is what the error quotes: the whole base URL when the port came from it. */
+function validPort(name: string, value: string, shown: string): string {
   const parsed = Number(value);
   if (!/^\d+$/.test(value) || parsed < 1 || parsed > 65_535) {
-    throw new Error(`${name} must be a port between 1 and 65535; got "${value}"`);
+    const subject = shown === value ? name : `The port in ${name}`;
+    throw new Error(`${subject} must be a port between 1 and 65535; got "${shown}"`);
   }
   return String(parsed);
 }

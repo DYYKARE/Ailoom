@@ -110,6 +110,17 @@ test('rejects a port that is not a number in range', () => {
   }
 });
 
+test('rejects port 0 in the base URL', () => {
+  assert.throws(
+    () => resolveStackSettings({ AILOOM_E2E_BASE_URL: 'http://localhost:0' }),
+    /The port in AILOOM_E2E_BASE_URL must be a port between 1 and 65535; got "http:\/\/localhost:0"/,
+  );
+  assert.throws(
+    () => resolveStackSettings({ AILOOM_E2E_BASE_URL: 'https://e2e.localhost:0' }),
+    /The port in AILOOM_E2E_BASE_URL must be a port/,
+  );
+});
+
 test('rejects a project name Compose would refuse', () => {
   for (const value of ['Ailoom', '-e2e', 'ailoom e2e', 'ailoom/e2e']) {
     assert.throws(
