@@ -106,6 +106,8 @@ AILOOM_E2E_PROJECT=ailoom-e2e-second AILOOM_E2E_BASE_URL=http://localhost:28082 
   AILOOM_E2E_HTTPS_PORT=28445 AILOOM_E2E_HOST_PORT=28090 AILOOM_E2E_MAILPIT_PORT=28025 pnpm e2e
 ```
 
+The widget host pages in `e2e/host-pages` are templates. The E2E setup renders them for each run into `e2e/.host-pages/<project>/` (ignored by git), so the pages load `widget.js` from `AILOOM_E2E_BASE_URL` and the strict-CSP page allows exactly that origin.
+
 A port out of range, an invalid project name, or two variables naming the same port stop the run before any container starts. With `E2E_REUSE_STACK=1`, use the same values the running stack was started with.
 
 ## Common changes

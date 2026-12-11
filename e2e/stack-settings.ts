@@ -14,6 +14,8 @@ export interface StackSettings {
   /** The same host pages on the loopback address, for origins that are not allow-listed. */
   hostLoopbackUrl: string;
   mailpitUrl: string;
+  /** Where this run's rendered host pages go, relative to the repository root. */
+  hostPagesDirectory: string;
 }
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -76,6 +78,7 @@ export function resolveStackSettings(env: Environment): StackSettings {
     hostUrl: `http://shop.localhost:${hostPort}`,
     hostLoopbackUrl: `http://127.0.0.1:${hostPort}`,
     mailpitUrl: `http://127.0.0.1:${mailpitPort}`,
+    hostPagesDirectory: `e2e/.host-pages/${project}`,
   };
 }
 
@@ -95,14 +98,18 @@ export function composeArguments(settings: StackSettings, args: readonly string[
   ];
 }
 
-/** The variables the Compose files interpolate for the published ports and the public URL. */
-export function composeEnvironment(settings: StackSettings): Record<string, string> {
+/**
+ * The variables the Compose files interpolate for the published ports, the public URL and the
+ * rendered host pages. `root` is the repository root, so the bind mount gets an absolute path.
+ */
+export function composeEnvironment(settings: StackSettings, root: string): Record<string, string> {
   return {
     HTTP_PORT: settings.httpPort,
     HTTPS_PORT: settings.httpsPort,
     PUBLIC_URL: settings.baseUrl,
     AILOOM_E2E_HOST_PORT: settings.hostPort,
     AILOOM_E2E_MAILPIT_PORT: settings.mailpitPort,
+    AILOOM_E2E_HOST_PAGES_DIR: `${root.replace(/[\\/]+$/, '')}/${settings.hostPagesDirectory}`,
   };
 }
 

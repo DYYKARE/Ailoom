@@ -10,6 +10,8 @@
     "playwright.config.ts",
     "stack.ts",
     "stack-settings.ts",
+    "host-pages.ts",
+    "host-pages.spec.ts",
     "stack-settings.spec.ts",
     "global-setup.ts",
     "global-teardown.ts",

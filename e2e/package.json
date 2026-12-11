@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
-    "test:stack": "vitest run stack-settings.spec.ts",
+    "test:stack": "vitest run stack-settings.spec.ts host-pages.spec.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },

@@ -5,12 +5,9 @@
 // platform origin.
 const key = new URLSearchParams(window.location.search).get('key');
 if (key !== null && key !== '') {
-  const useAlternateLocalPlatform =
-    new URLSearchParams(window.location.search).get('platform') === 'alternate';
   const script = document.createElement('script');
-  script.src = useAlternateLocalPlatform
-    ? 'http://localhost:18082/widget.js'
-    : 'http://localhost:18080/widget.js';
+  // Filled in for each run by e2e/host-pages.ts with the application origin under test.
+  script.src = '__AILOOM_PLATFORM_ORIGIN__/widget.js';
   script.async = true;
   script.dataset['key'] = key;
   document.head.append(script);

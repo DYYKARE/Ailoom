@@ -11,12 +11,13 @@ test('keeps the ports and project name CI uses when nothing is overridden', () =
   assert.equal(settings.hostUrl, 'http://shop.localhost:8090');
   assert.equal(settings.hostLoopbackUrl, 'http://127.0.0.1:8090');
   assert.equal(settings.mailpitUrl, 'http://127.0.0.1:18025');
-  assert.deepEqual(composeEnvironment(settings), {
+  assert.deepEqual(composeEnvironment(settings, '/repo/'), {
     HTTP_PORT: '18082',
     HTTPS_PORT: '18445',
     PUBLIC_URL: 'http://localhost:18082',
     AILOOM_E2E_HOST_PORT: '8090',
     AILOOM_E2E_MAILPIT_PORT: '18025',
+    AILOOM_E2E_HOST_PAGES_DIR: '/repo/e2e/.host-pages/ailoom-e2e',
   });
 });
 
@@ -42,12 +43,13 @@ test('derives the test URLs and Compose variables from the overrides', () => {
   assert.equal(settings.hostUrl, 'http://shop.localhost:28090');
   assert.equal(settings.hostLoopbackUrl, 'http://127.0.0.1:28090');
   assert.equal(settings.mailpitUrl, 'http://127.0.0.1:28025');
-  assert.deepEqual(composeEnvironment(settings), {
+  assert.deepEqual(composeEnvironment(settings, '/repo/'), {
     HTTP_PORT: '28082',
     HTTPS_PORT: '28445',
     PUBLIC_URL: 'http://localhost:28082',
     AILOOM_E2E_HOST_PORT: '28090',
     AILOOM_E2E_MAILPIT_PORT: '28025',
+    AILOOM_E2E_HOST_PAGES_DIR: '/repo/e2e/.host-pages/ailoom-e2e-second',
   });
 });
 
@@ -68,6 +70,7 @@ test('two runs with different settings share no project name and no published po
   ];
 
   assert.notEqual(first.project, second.project);
+  assert.notEqual(first.hostPagesDirectory, second.hostPagesDirectory);
   assert.deepEqual(
     ports(first).filter((port) => ports(second).includes(port)),
     [],
