@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 
 import { FormAlert } from '@/components/form-alert';
 import { NativeSelect } from '@/components/native-select';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBots } from '@/features/bots/api';
 import { errorMessage } from '@/lib/error-message';
@@ -22,7 +23,23 @@ export function FreshnessReport({
 }) {
   const bots = useBots(workspaceId);
   const report = useFreshness(workspaceId, filters);
-  if (report.isError) return <FormAlert message={errorMessage(report.error)} />;
+  if (report.isError)
+    return (
+      <section className="space-y-3">
+        <FormAlert message={errorMessage(report.error)} />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={report.isFetching}
+          onClick={() => {
+            void report.refetch();
+          }}
+        >
+          {strings.knowledge.freshness.retry}
+        </Button>
+      </section>
+    );
   if (report.isPending) return <Skeleton className="h-40 w-full" />;
   const items = report.data.pages.flatMap((page) => page.data);
   return (

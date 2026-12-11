@@ -52,6 +52,7 @@ export const knowledge = {
     days: 'Not checked in days',
     bot: 'Bot',
     allBots: 'All bots',
+    retry: 'Retry',
     empty: 'All documents are up to date.',
     stale: 'Needs a freshness check',
     checked: 'Last checked',
