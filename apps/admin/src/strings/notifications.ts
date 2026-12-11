@@ -3,6 +3,7 @@ export const notifications = {
   title: 'Notifications',
   empty: 'You’re all caught up.',
   markAllRead: 'Mark all read',
+  markAllReadError: 'Could not mark all notifications as read. Please try again.',
   preferences: 'Notification preferences',
   preferencesDescription: 'Choose which workspace notifications appear here and arrive by email.',
   email: 'Email',

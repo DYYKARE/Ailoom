@@ -25,6 +25,7 @@ function destination(notification: NotificationDto, workspaceId: string) {
 
 export function NotificationBell({ workspaceId }: { workspaceId: string }) {
   const [open, setOpen] = useState(false);
+  const [markAllError, setMarkAllError] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
@@ -61,6 +62,15 @@ export function NotificationBell({ workspaceId }: { workspaceId: string }) {
     }
     setOpen(false);
     await navigate(destination(notification, workspaceId));
+  };
+
+  const markAll = async () => {
+    setMarkAllError(false);
+    try {
+      await markAllRead.mutateAsync();
+    } catch {
+      setMarkAllError(true);
+    }
   };
 
   return (
@@ -100,13 +110,18 @@ export function NotificationBell({ workspaceId }: { workspaceId: string }) {
               size="sm"
               disabled={unreadCount === 0 || markAllRead.isPending}
               onClick={() => {
-                markAllRead.mutate();
+                void markAll();
               }}
             >
               <Check aria-hidden="true" className="size-4" />
               {strings.notifications.markAllRead}
             </Button>
           </header>
+          {markAllError ? (
+            <p className="border-b px-4 py-2 text-sm text-destructive" role="alert">
+              {strings.notifications.markAllReadError}
+            </p>
+          ) : null}
           {query.isPending ? (
             <p className="p-4 text-sm text-muted-foreground" role="status">
               Loading…

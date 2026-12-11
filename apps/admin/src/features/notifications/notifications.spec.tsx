@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   useSaveNotificationPreferences: vi.fn(),
   fetchNextPage: vi.fn(),
   markRead: { mutateAsync: vi.fn() },
-  markAll: { mutate: vi.fn(), isPending: false },
+  markAll: { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false },
   save: {
     mutateAsync: vi.fn(),
     mutate: vi.fn((_preferences: unknown, options: { onSuccess: () => void }) => {
@@ -35,7 +35,7 @@ vi.mock('./api', () => ({
 }));
 
 import { strings } from '@/strings';
-import { mockApi } from '@/test/fetch';
+import { apiError, mockApi } from '@/test/fetch';
 import { renderWithQuery } from '@/test/render';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
@@ -85,6 +85,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.markRead.mutateAsync.mockResolvedValue(notification({ readAt: new Date().toISOString() }));
   mocks.markAll.mutate = vi.fn();
+  mocks.markAll.mutateAsync = vi.fn().mockResolvedValue({ updated: 1 });
   mocks.save.mutate.mockImplementation((_preferences, options) => {
     options.onSuccess();
   });
@@ -141,12 +142,105 @@ describe('NotificationBell', () => {
     const trigger = screen.getByRole('button', { name: 'Notifications, 1 unread' });
     await user.click(trigger);
     await user.click(screen.getByRole('button', { name: /Mark all read/ }));
-    expect(mocks.markAll.mutate).toHaveBeenCalledOnce();
+    expect(mocks.markAll.mutateAsync).toHaveBeenCalledOnce();
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Notifications' })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('announces a failed mark-all-read and recovers on retry', async () => {
+    const user = userEvent.setup();
+    mocks.markAll.mutateAsync
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce({ updated: 1 });
+    renderWithQuery(<NotificationBell workspaceId={WORKSPACE_ID} />);
+    await user.click(screen.getByRole('button', { name: 'Notifications, 1 unread' }));
+    await user.click(screen.getByRole('button', { name: /Mark all read/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      strings.notifications.markAllReadError,
+    );
+    // The unread count is not optimistically cleared while the request failed.
+    expect(screen.getByRole('button', { name: 'Notifications, 1 unread' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Mark all read/ }));
+    expect(mocks.markAll.mutateAsync).toHaveBeenCalledTimes(2);
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
+  it('retries a failed mark-all-read API request and refreshes the unread list', async () => {
+    const user = userEvent.setup();
+    const newest = notification({
+      id: '22222222-2222-4222-8222-222222222221',
+      payload: {
+        conversationId: '33333333-3333-4333-8333-333333333333',
+        title: 'Newest notification',
+        body: 'Newest item.',
+      },
+    });
+    const older = notification({
+      id: '22222222-2222-4222-8222-222222222222',
+      payload: {
+        conversationId: '33333333-3333-4333-8333-333333333333',
+        title: 'Older notification',
+        body: 'Older item.',
+      },
+    });
+    let listRequests = 0;
+    let markAllRequests = 0;
+    const calls = mockApi({
+      [`GET /api/v1/workspaces/${WORKSPACE_ID}/notifications`]: () => {
+        listRequests += 1;
+        const items =
+          listRequests === 1
+            ? [newest, older]
+            : [
+                { ...newest, readAt: '2026-01-02T00:00:00.000Z' },
+                { ...older, readAt: '2026-01-02T00:00:00.000Z' },
+              ];
+        return [200, page(listRequests === 1 ? 2 : 0, items)];
+      },
+      [`POST /api/v1/workspaces/${WORKSPACE_ID}/notifications/read-all`]: () => {
+        markAllRequests += 1;
+        return markAllRequests === 1
+          ? [503, apiError('notification_update_failed')]
+          : [200, { updated: 2 }];
+      },
+    });
+    const actualApi = await vi.importActual<typeof import('./api')>('./api');
+    mocks.useNotifications.mockImplementation(actualApi.useNotifications);
+    mocks.useMarkAllNotificationsRead.mockImplementation(actualApi.useMarkAllNotificationsRead);
+    renderWithQuery(<NotificationBell workspaceId={WORKSPACE_ID} />);
+
+    const trigger = await screen.findByRole('button', { name: 'Notifications, 2 unread' });
+    await user.click(trigger);
+    await user.click(screen.getByRole('button', { name: strings.notifications.markAllRead }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      strings.notifications.markAllReadError,
+    );
+    expect(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeInTheDocument();
+    expect(screen.getByText('Newest notification')).toBeInTheDocument();
+    expect(listRequests).toBe(1);
+
+    await user.click(screen.getByRole('button', { name: strings.notifications.markAllRead }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByText('Newest notification')).toBeInTheDocument();
+      expect(screen.getByText('Older notification')).toBeInTheDocument();
+    });
+    expect(listRequests).toBe(2);
+    expect(markAllRequests).toBe(2);
+    expect(calls.filter((call) => call.method === 'POST').map((call) => call.url)).toEqual([
+      `/api/v1/workspaces/${WORKSPACE_ID}/notifications/read-all`,
+      `/api/v1/workspaces/${WORKSPACE_ID}/notifications/read-all`,
+    ]);
   });
 
   it('navigates correction notifications to the suggestions queue', async () => {
