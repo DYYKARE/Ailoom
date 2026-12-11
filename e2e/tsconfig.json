@@ -9,6 +9,8 @@
   "include": [
     "playwright.config.ts",
     "stack.ts",
+    "stack-settings.ts",
+    "stack-settings.spec.ts",
     "global-setup.ts",
     "global-teardown.ts",
     "mailpit.ts",

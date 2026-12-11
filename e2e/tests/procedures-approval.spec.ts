@@ -3,10 +3,10 @@ import { type APIRequestContext, type APIResponse, request } from '@playwright/t
 
 import { applyApiSession, expect, test } from '../fixtures';
 import { mailpit } from '../mailpit';
-import { BASE_URL, WIDGET_PLATFORM_MODE } from '../stack';
+import { BASE_URL, HOST_URL, WIDGET_PLATFORM_MODE } from '../stack';
 
 const API = '/api/v1';
-const HOST = 'http://shop.localhost:8090';
+const HOST = HOST_URL;
 const ACTION_ORIGIN = 'https://orders.example.test';
 async function json<T>(response: APIResponse): Promise<T> {
   if (!response.ok()) {

@@ -5,10 +5,10 @@ import { request as playwrightRequest } from '@playwright/test';
 
 import { expect, test } from '../fixtures';
 import { mailpit } from '../mailpit';
-import { BASE_URL, WIDGET_PLATFORM_MODE } from '../stack';
+import { BASE_URL, HOST_URL, WIDGET_PLATFORM_MODE } from '../stack';
 
 const API = '/api/v1';
-const HOST = 'http://shop.localhost:8090';
+const HOST = HOST_URL;
 const OWNER = { email: 'owner@acme.test', password: 'lighthouse kettle 2026' };
 const FAQ =
   'Refunds are processed within five business days. Contact support with your order number to start a return.';
