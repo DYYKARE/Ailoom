@@ -442,6 +442,7 @@ export { ratingSchema, type Rating } from './ratings.js';
 export {
   adminConversationSchema,
   adminMessageSchema,
+  AGENT_MESSAGE_MAX_LENGTH,
   agentMessageRequestSchema,
   conversationAssignmentRequestSchema,
   conversationAssignmentResponseSchema,
