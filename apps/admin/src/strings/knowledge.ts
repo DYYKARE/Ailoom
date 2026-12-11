@@ -20,6 +20,9 @@ export const knowledge = {
   type: 'Type',
   types: { text: 'Text', url: 'Page', sitemap: 'Site', file: 'File' },
   status: 'Status',
+  allStatuses: 'All statuses',
+  noMatches: 'No sources match this status.',
+  resetFilter: 'Reset filter',
   statuses: {
     pending: 'Queued',
     processing: 'Indexing',
@@ -60,6 +63,9 @@ export const knowledge = {
   viewDocuments: 'Documents',
   documents: 'Documents',
   noDocuments: 'No documents yet.',
+  loadMore: 'Load more',
+  loadingMore: 'Loading…',
+  retry: 'Retry',
   chunks: (count: number) => `${String(count)} chunks`,
   warningCount: (count: number) =>
     count === 1 ? '1 document has a warning' : `${String(count)} documents have warnings`,
