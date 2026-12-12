@@ -15,7 +15,7 @@ it('keeps the attachment filter in the CSV query and drops inbox pagination', as
 
   await controller.export(
     { workspace: { id: 'workspace-1' }, userId: 'agent-1' } as never,
-    { hasAttachments: 'true', cursor: 'inbox-page-2', limit: 1 },
+    { hasAttachments: 'true', cursor: 'inbox-page-2', limit: 1 } as never,
     response as never,
   );
 

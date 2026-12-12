@@ -115,7 +115,7 @@ describe('knowledge status', () => {
   it('shows a label per status and the page progress', () => {
     for (const [status, label] of Object.entries(strings.knowledge.statuses)) {
       const { unmount } = renderWithQuery(
-        <SourceStatus status={status} pagesDone={3} pagesTotal={10} />,
+        <SourceStatus status={status as SourceDto['status']} pagesDone={3} pagesTotal={10} />,
       );
       expect(screen.getByText(label)).toBeInTheDocument();
       unmount();
