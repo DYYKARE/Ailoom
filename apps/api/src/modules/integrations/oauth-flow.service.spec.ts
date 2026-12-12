@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { IntegrationProvider } from '@app/shared';
 
 import { loadConfig } from '../../common/config';
+import { ConnectorAuthError } from './connectors/rest-crm-connector';
 import { OAuthFlowService } from './oauth-flow.service';
 
 const validEnv = {
@@ -52,6 +53,91 @@ describe('OAuthFlowService', () => {
     expect(insertValues[0]).toMatch(/^[a-f0-9]{64}$/u);
     expect(insertValues[0]).not.toBe(rawState);
   });
+
+  it.each([
+    ['https://www.zohoapis.com', 'https://accounts.zoho.com'],
+    ['https://www.zohoapis.com.au', 'https://accounts.zoho.com.au'],
+    ['https://developer.zohoapis.au', 'https://accounts.zoho.com.au'],
+    ['https://www.zohoapis.eu', 'https://accounts.zoho.eu'],
+    ['https://www.zohoapis.in', 'https://accounts.zoho.in'],
+    ['https://www.zohoapis.com.cn', 'https://accounts.zoho.com.cn'],
+    ['https://www.zohoapis.jp', 'https://accounts.zoho.jp'],
+    ['https://www.zohoapis.sa', 'https://accounts.zoho.sa'],
+    ['https://www.zohoapis.ca', 'https://accounts.zohocloud.ca'],
+  ])('uses the matching Zoho Accounts region for API origin %s', async (baseUrl, accountsUrl) => {
+    const query = vi.fn().mockResolvedValue(undefined);
+    const service = new OAuthFlowService({ query } as never, loadConfig(validEnv));
+
+    const result = await service.start({
+      workspaceId: '0190b000-0000-7000-8000-000000000013',
+      actorUserId: '0190b000-0000-7000-8000-000000000014',
+      provider: 'zoho',
+      name: 'Support Zoho',
+      baseUrl,
+      returnUrl: 'https://support.example.com/w/workspace/settings/integrations',
+    });
+
+    const authorization = new URL(result.authorizationUrl);
+    expect(`${authorization.origin}${authorization.pathname}`).toBe(`${accountsUrl}/oauth/v2/auth`);
+    expect(authorization.searchParams.get('scope')).toBe(
+      'ZohoCRM.users.READ,ZohoCRM.modules.contacts.CREATE,ZohoCRM.modules.contacts.WRITE',
+    );
+    expect(authorization.searchParams.get('access_type')).toBe('offline');
+  });
+
+  it('rejects an unknown Zoho API data-center host instead of routing OAuth to US', async () => {
+    const query = vi.fn();
+    const service = new OAuthFlowService({ query } as never, loadConfig(validEnv));
+
+    await expect(
+      service.start({
+        workspaceId: '0190b000-0000-7000-8000-000000000013',
+        actorUserId: '0190b000-0000-7000-8000-000000000014',
+        provider: 'zoho',
+        name: 'Support Zoho',
+        baseUrl: 'https://crm.example.net',
+        returnUrl: 'https://support.example.com/w/workspace/settings/integrations',
+      }),
+    ).rejects.toMatchObject({ code: 'validation_failed' });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['https://www.zohoapis.com', 'https://accounts.zoho.com'],
+    ['https://www.zohoapis.com.au', 'https://accounts.zoho.com.au'],
+    ['https://www.zohoapis.eu', 'https://accounts.zoho.eu'],
+    ['https://www.zohoapis.in', 'https://accounts.zoho.in'],
+    ['https://www.zohoapis.com.cn', 'https://accounts.zoho.com.cn'],
+    ['https://www.zohoapis.jp', 'https://accounts.zoho.jp'],
+    ['https://www.zohoapis.sa', 'https://accounts.zoho.sa'],
+    ['https://www.zohoapis.ca', 'https://accounts.zohocloud.ca'],
+  ])(
+    'refreshes Zoho tokens through the matching Accounts region for %s',
+    async (baseUrl, accountsUrl) => {
+      const fetcher = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify({ access_token: 'new-access', expires_in: 3600, api_domain: baseUrl }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+        );
+      const service = new OAuthFlowService(
+        { query: vi.fn() } as never,
+        loadConfig(validEnv),
+        fetcher as never,
+      );
+
+      await service.refresh('zoho', {
+        accessToken: 'old-access',
+        refreshToken: 'refresh-token',
+        authMode: 'bearer',
+        baseUrl,
+      });
+
+      expect(fetcher.mock.calls[0]?.[0]).toBe(`${accountsUrl}/oauth/v2/token`);
+    },
+  );
 
   it.each([
     ['https://acme.my.salesforce.com', 'https://login.salesforce.com'],
@@ -170,6 +256,212 @@ describe('OAuthFlowService', () => {
   });
 
   it.each([
+    {
+      provider: 'hubspot',
+      clientId: 'hub-client',
+      clientSecret: 'hub-secret',
+      endpoint: 'https://api.hubapi.com/oauth/v3/token',
+      accessToken: 'hubspot-access',
+      refreshToken: 'hubspot-next-refresh',
+      response: { access_token: 'hubspot-access', refresh_token: 'hubspot-next-refresh' },
+    },
+    {
+      provider: 'salesforce',
+      clientId: 'sf-client',
+      clientSecret: 'sf-secret',
+      baseUrl: 'https://acme.my.salesforce.com',
+      endpoint: 'https://login.salesforce.com/services/oauth2/token',
+      accessToken: 'salesforce-access',
+      refreshToken: 'old-refresh',
+      response: {
+        access_token: 'salesforce-access',
+        instance_url: 'https://new-instance.my.salesforce.com',
+      },
+      updatedBaseUrl: 'https://new-instance.my.salesforce.com',
+    },
+    {
+      provider: 'salesforce',
+      clientId: 'sf-client',
+      clientSecret: 'sf-secret',
+      baseUrl: 'https://acme--dev.sandbox.my.salesforce.com',
+      endpoint: 'https://test.salesforce.com/services/oauth2/token',
+      accessToken: 'salesforce-sandbox-access',
+      refreshToken: 'old-refresh',
+      response: { access_token: 'salesforce-sandbox-access' },
+    },
+    {
+      provider: 'dynamics365',
+      clientId: 'd365-client',
+      clientSecret: 'd365-secret',
+      baseUrl: 'https://acme.crm.dynamics.com',
+      endpoint: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
+      accessToken: 'dynamics-access',
+      refreshToken: 'dynamics-next-refresh',
+      response: { access_token: 'dynamics-access', refresh_token: 'dynamics-next-refresh' },
+      scope: 'https://acme.crm.dynamics.com/user_impersonation offline_access',
+    },
+    {
+      provider: 'zoho',
+      clientId: 'zoho-client',
+      clientSecret: 'zoho-secret',
+      baseUrl: 'https://www.zohoapis.eu',
+      endpoint: 'https://accounts.zoho.eu/oauth/v2/token',
+      accessToken: 'zoho-access',
+      refreshToken: 'old-refresh',
+      response: { access_token: 'zoho-access', api_domain: 'https://www.zohoapis.eu' },
+      updatedBaseUrl: 'https://www.zohoapis.eu',
+    },
+    {
+      provider: 'pipedrive',
+      clientId: 'pipe-client',
+      clientSecret: 'pipe-secret',
+      endpoint: 'https://oauth.pipedrive.com/oauth/token',
+      accessToken: 'pipedrive-access',
+      refreshToken: 'old-refresh',
+      response: {
+        access_token: 'pipedrive-access',
+        refresh_token: 'old-refresh',
+        api_domain: 'https://acme.pipedrive.com',
+      },
+      updatedBaseUrl: 'https://acme.pipedrive.com',
+      basicAuth: 'pipe-client:pipe-secret',
+    },
+    {
+      provider: 'zendesk',
+      clientId: 'zen-client',
+      clientSecret: 'zen-secret',
+      baseUrl: 'https://acme.zendesk.com',
+      endpoint: 'https://acme.zendesk.com/oauth/tokens',
+      accessToken: 'zendesk-access',
+      refreshToken: 'zendesk-next-refresh',
+      response: { access_token: 'zendesk-access', refresh_token: 'zendesk-next-refresh' },
+    },
+  ] as const)(
+    'refreshes %s tokens using the provider request and response contract',
+    async ({
+      provider,
+      clientId,
+      clientSecret,
+      baseUrl,
+      endpoint,
+      accessToken,
+      refreshToken,
+      response,
+      updatedBaseUrl,
+      scope,
+      basicAuth,
+    }) => {
+      const startedAt = Date.now();
+      const fetcher = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ ...response, expires_in: 1800 }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+      const service = new OAuthFlowService(
+        { query: vi.fn() } as never,
+        loadConfig(validEnv),
+        fetcher as never,
+      );
+
+      const updated = await service.refresh(provider, {
+        accessToken: 'old-access',
+        refreshToken: 'old-refresh',
+        authMode: 'bearer',
+        ...(baseUrl === undefined ? {} : { baseUrl }),
+      });
+
+      expect(fetcher).toHaveBeenCalledOnce();
+      expect(fetcher.mock.calls[0]?.[0]).toBe(endpoint);
+      const request = fetcher.mock.calls[0]?.[1] as RequestInit;
+      expect(request.method).toBe('POST');
+      expect(new Headers(request.headers).get('content-type')).toBe(
+        'application/x-www-form-urlencoded',
+      );
+      const form = new URLSearchParams(request.body as string);
+      expect(form.get('grant_type')).toBe('refresh_token');
+      expect(form.get('refresh_token')).toBe('old-refresh');
+      expect(form.get('client_id')).toBe(basicAuth === undefined ? clientId : null);
+      expect(form.get('client_secret')).toBe(basicAuth === undefined ? clientSecret : null);
+      expect(form.get('scope')).toBe(scope ?? null);
+      expect(new Headers(request.headers).get('authorization')).toBe(
+        basicAuth === undefined ? null : `Basic ${Buffer.from(basicAuth).toString('base64')}`,
+      );
+      expect(updated.accessToken).toBe(accessToken);
+      expect(updated.refreshToken).toBe(refreshToken);
+      expect(Date.parse(updated.tokenExpiresAt ?? '')).toBeGreaterThanOrEqual(
+        startedAt + 1_800_000,
+      );
+      expect(Date.parse(updated.tokenExpiresAt ?? '')).toBeLessThanOrEqual(startedAt + 1_801_000);
+      expect(updated.baseUrl).toBe(updatedBaseUrl ?? baseUrl);
+    },
+  );
+
+  it.each(['hubspot', 'salesforce', 'dynamics365', 'zoho', 'pipedrive', 'zendesk'] as const)(
+    'maps a rejected %s refresh credential to the existing safe reauthorization error',
+    async (provider) => {
+      const baseUrl =
+        provider === 'salesforce'
+          ? 'https://acme.my.salesforce.com'
+          : provider === 'dynamics365'
+            ? 'https://acme.crm.dynamics.com'
+            : provider === 'zoho'
+              ? 'https://www.zohoapis.eu'
+              : provider === 'zendesk'
+                ? 'https://acme.zendesk.com'
+                : undefined;
+      const fetcher = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'redacted' }), {
+          status: 400,
+        }),
+      );
+      const service = new OAuthFlowService(
+        { query: vi.fn() } as never,
+        loadConfig(validEnv),
+        fetcher as never,
+      );
+
+      const rejection = service.refresh(provider, {
+        accessToken: 'synthetic-access',
+        refreshToken: 'synthetic-revoked-refresh',
+        authMode: 'bearer',
+        ...(baseUrl === undefined ? {} : { baseUrl }),
+      });
+
+      await expect(rejection).rejects.toBeInstanceOf(ConnectorAuthError);
+      await expect(rejection).rejects.toMatchObject({
+        reauthRequired: true,
+        statusCode: 400,
+        message: `${provider} rejected the refresh token`,
+      });
+      await expect(rejection).rejects.not.toThrow('synthetic-revoked-refresh');
+      expect(fetcher).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('asks Intercom to be reauthorized without attempting an unsupported refresh grant', async () => {
+    const fetcher = vi.fn();
+    const service = new OAuthFlowService(
+      { query: vi.fn() } as never,
+      loadConfig(validEnv),
+      fetcher as never,
+    );
+
+    await expect(
+      service.refresh('intercom', {
+        accessToken: 'synthetic-access',
+        refreshToken: 'synthetic-refresh',
+        authMode: 'bearer',
+      }),
+    ).rejects.toMatchObject({
+      reauthRequired: true,
+      statusCode: 401,
+      message: 'intercom does not support token refresh',
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it.each([
     [
       'hubspot',
       undefined,
@@ -193,6 +485,18 @@ describe('OAuthFlowService', () => {
       'https://www.zohoapis.com',
       'https://accounts.zoho.com/oauth/v2/auth',
       'https://accounts.zoho.com/oauth/v2/token',
+    ],
+    [
+      'zoho',
+      'https://www.zohoapis.eu',
+      'https://accounts.zoho.eu/oauth/v2/auth',
+      'https://accounts.zoho.eu/oauth/v2/token',
+    ],
+    [
+      'zoho',
+      'https://www.zohoapis.ca',
+      'https://accounts.zohocloud.ca/oauth/v2/auth',
+      'https://accounts.zohocloud.ca/oauth/v2/token',
     ],
     [
       'pipedrive',
@@ -249,7 +553,7 @@ describe('OAuthFlowService', () => {
             token: 'provider-access',
             refresh_token: 'provider-refresh',
             expires_in: 3600,
-            api_domain: 'https://www.zohoapis.com',
+            api_domain: provider === 'zoho' ? baseUrl : 'https://www.zohoapis.com',
             instance_url: 'https://acme.my.salesforce.com',
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
@@ -277,7 +581,7 @@ describe('OAuthFlowService', () => {
         authorization.searchParams.get('state') ?? '',
         'one-time-code',
         new URLSearchParams(
-          provider === 'zoho' ? { 'accounts-server': 'https://accounts.zoho.com' } : {},
+          provider === 'zoho' ? { 'accounts-server': new URL(expectedTokenEndpoint).origin } : {},
         ),
       );
 
